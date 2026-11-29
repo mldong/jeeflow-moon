@@ -78,7 +78,8 @@ pub fn find_field_value(args : @json.FlowData, node_key : String) -> Json? {
 ///|
 /// 是否配置了候选源。用于 candidatePage 区分「未配置」与「配置后为空」。
 pub fn has_candidate_source(node : @parser.NodeModel) -> Bool {
-  if nonblank(node.candidate_users()) || nonblank(node.candidate_groups()) ||
+  if !split_values(node.candidate_prop("candidateUsers")).is_empty() ||
+    !split_values(node.candidate_prop("candidateGroups")).is_empty() ||
     nonblank(node.candidate_handler()) {
     return true
   }
@@ -108,11 +109,11 @@ pub fn global_candidate_handler(
   org : @spi.OrgUserProviderFns?
 ) -> CandidateHandler {
   CandidateHandler::make(async fn(node) raise @error.JeeflowError {
-    let out = normalize_user_ids(split_values(node.candidate_users().map(@json.string_of)))
+    let out = normalize_user_ids(split_values(node.candidate_prop("candidateUsers")))
     match org {
       None => out
       Some(provider) => {
-        for role in split_values(node.candidate_groups().map(@json.string_of)) {
+        for role in split_values(node.candidate_prop("candidateGroups")) {
           let users = try {
             (provider.find_by_role)(role)
           } catch {

@@ -132,6 +132,24 @@ async test "ch: Global 默认用户+角色并集，单角色异常隔离，缺 P
 }
 
 ///|
+async test "ch: Global 读取用户与角色数组，空数组不算配置" {
+  let node = ch_node("review", [
+    ("candidateUsers", @json.array_of([@json.string_of("user1"), @json.string_of("user2")])),
+    ("candidateGroups", @json.array_of([@json.string_of("R1"), @json.string_of("R2")])),
+  ])
+  assert_true(@interceptor.has_candidate_source(node))
+  assert_eq(
+    ch_run(@interceptor.global_candidate_handler(Some(ch_org.to_async())), node, @json.FlowData::new()),
+    ["user1", "user2", "role1", "role2", "role3"],
+  )
+  let empty = ch_node("review", [
+    ("candidateUsers", @json.empty_array()),
+    ("candidateGroups", @json.empty_array()),
+  ])
+  assert_false(@interceptor.has_candidate_source(empty))
+}
+
+///|
 async test "ch: Post 多岗位保序合并、重复岗位只查一次、单岗位异常跳过" {
   let calls : Array[String] = []
   let provider : @spi.PostUserProviderFnsSync = {
