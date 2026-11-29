@@ -6,7 +6,7 @@ test "snowflake singleton returns unique ids" {
   assert_true(a != b)
   let seen : Set[Int64] = Set([], capacity=101)
   for _ in 0..<100 {
-    seen.add(@repo.next_snowflake_id())
+    seen.insert(@repo.next_snowflake_id())
   }
   assert_eq(seen.length(), 100)
 }
