@@ -9,6 +9,8 @@ pub(all) struct Engine[R, E] {
 
 ///|
 pub fn[R, E] Engine::make(ctx : @spi.Ctx[R, E]) -> Engine[R, E] {
+  // issues/260：六枚内置候选处理类随引擎构造注册，元数据与运行时保持同源。
+  @itl.register_builtin_candidate_handlers(ctx)
   { ctx, }
 }
 ///|
@@ -106,36 +108,10 @@ async fn[R, E] Engine::resolve_assignee(
   if !next_ops.is_empty() {
     return next_ops
   }
-  // 2. assignee 字面量 / 变量引用
-  match node.assignee() {
-    Some(assignee) =>
-      if !assignee.is_empty() {
-        if assignee == "applicant" {
-          return [exec.process_instance.operator]
-        }
-        match exec.args.get_str(assignee) {
-          Some(v) => if !v.is_empty() { return split_actors(v) }
-          None => ()
-        }
-        return split_actors(assignee)
-      }
-    None => ()
-  }
-  // 3. assignmentHandler
-  match node.assignment_handler() {
-    Some(handler_name) =>
-      match self.ctx.find_assignment_handler(handler_name) {
-        Some(handler) => {
-          // handler 签名是 `-> String raise JeeflowError`：旧 `try?` 把 raise 折成 Result，
-          // Err 臂就是"这一档跳过"；换成空串后下面的 !is_empty 判据走同一条落空路径。
-          let result = try { (handler)(exec) } catch { _ => "" }
-          if !result.is_empty() {
-            return split_actors(result)
-          }
-        }
-        None => ()
-      }
-    None => ()
+  // 2–3. assignee / assignmentHandler（issues/260 抽成公共纯函数，候选页复用同一判据）
+  let default_actors = @itl.resolve_default_actors(self.ctx, node, exec)
+  if !default_actors.is_empty() {
+    return default_actors
   }
   // 4. candidateUsers（candidateGroups 由 OrgUserProvider 在上层装配处理）
   //    逗号串切元素后同样只过 @model.normalize_actors 那一枚判据（issues/142 B 批：本栈不许
@@ -145,13 +121,6 @@ async fn[R, E] Engine::resolve_assignee(
     None => ""
   }
   @model.normalize_comma_actors(users)
-}
-
-///|
-/// 逗号串切元素（issues/142 B 批：判据不再本地各写一份 trim/is_empty —— 与数组腿、门面腿、
-/// 两仓写侧同一枚 @model.normalize_actors；顺带把"同一次调用内的重复"折叠到与数组档同一答案）
-fn split_actors(s : String) -> Array[String] {
-  @model.normalize_comma_actors(s)
 }
 
 ///|

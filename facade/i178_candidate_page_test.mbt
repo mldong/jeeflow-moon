@@ -31,7 +31,7 @@ fn i178_map_flow() -> String {
   $|   {"id": "review", "type": "snaker:task",
   $|    "properties": {"assignee": "leader", "taskType": 0, "performType": 0}},
   $|   {"id": "approve", "type": "snaker:task",
-  $|    "properties": {"assignee": "u100", "taskType": 0, "performType": 0}},
+  $|    "properties": {"assignee": "u100", "candidateHandler": "com.mldong.jeeflow.interceptor.impl.SameAsAssigneeCandidateHandler", "taskType": 0, "performType": 0}},
   $|   {"id": "end", "type": "snaker:end"}
   $| ],
   $| "edges": [

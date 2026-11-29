@@ -66,6 +66,9 @@ pub(all) struct Ctx[R, E] {
   mut biz_data_reader : ((async (String, Int64) -> Map[String, Json]? raise @error.JeeflowError))?
   // ── 按名注册表 ──
   assignment_handlers : Map[String, (async (@exec.Execution) -> String raise @error.JeeflowError)]
+  /// 候选人处理类（issues/260）。键＝Java FQCN；值为上下文重载形态。
+  /// 旧签名由 `register_candidate_handler_legacy` 适配，运行时统一调用两参闭包。
+  candidate_handlers : Map[String, (async (@parser.NodeModel, @exec.Execution) -> Array[String] raise @error.JeeflowError)]
   decision_handlers : Map[String, (async (@exec.Execution) -> String raise @error.JeeflowError)]
   /// 记录类（`snaker:custom`）节点处理器（issues/142 A 批 · spec/02 §6.1/§6.2）。
   /// 键＝流程定义 `properties.clazz` 的**原样字符串**：MoonBit 没有反射，java 那句
@@ -109,6 +112,7 @@ pub fn[R, E] Ctx::new(repository : R, ext_repository : E) -> Ctx[R, E] {
     action_permission_provider: None,
     biz_data_reader: None,
     assignment_handlers: Map([]),
+    candidate_handlers: Map([]),
     decision_handlers: Map([]),
     custom_handlers: Map([]),
     named_interceptors: Map([]),
@@ -159,6 +163,7 @@ pub fn[R, E] Ctx::for_request(
     action_permission_provider: self.action_permission_provider,
     biz_data_reader: self.biz_data_reader,
     assignment_handlers: self.assignment_handlers.copy(),
+    candidate_handlers: self.candidate_handlers.copy(),
     decision_handlers: self.decision_handlers.copy(),
     custom_handlers: self.custom_handlers.copy(),
     named_interceptors: self.named_interceptors.copy(),
@@ -291,6 +296,36 @@ pub fn[R, E] Ctx::register_assignment_handler(
   handler : (async (@exec.Execution) -> String raise @error.JeeflowError)
 ) -> Unit {
   self.assignment_handlers[name] = handler
+}
+
+///|
+pub fn[R, E] Ctx::register_candidate_handler(
+  self : Ctx[R, E],
+  name : String,
+  handler : (async (@parser.NodeModel, @exec.Execution) -> Array[String] raise @error.JeeflowError)
+) -> Unit {
+  self.candidate_handlers[name] = handler
+}
+
+///|
+/// 旧签名兼容口：只接收节点模型，上下文重载默认回退到旧实现（对齐 Java default 方法）。
+pub fn[R, E] Ctx::register_candidate_handler_legacy(
+  self : Ctx[R, E],
+  name : String,
+  handler : (async (@parser.NodeModel) -> Array[String] raise @error.JeeflowError)
+) -> Unit {
+  self.register_candidate_handler(
+    name,
+    async fn(node, _execution) raise @error.JeeflowError { handler(node) },
+  )
+}
+
+///|
+pub fn[R, E] Ctx::find_candidate_handler(
+  self : Ctx[R, E],
+  name : String
+) -> ((async (@parser.NodeModel, @exec.Execution) -> Array[String] raise @error.JeeflowError))? {
+  self.candidate_handlers.get(name)
 }
 
 ///|

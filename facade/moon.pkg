@@ -6,6 +6,7 @@ import {
   "mldong/jeeflow-core/error" @error,
   "mldong/jeeflow-core/parser" @parser,
   "mldong/jeeflow-core/exec" @exec,
+  "mldong/jeeflow-core/interceptor" @itl,
   "moonbitlang/core/string" @string,
 }
 

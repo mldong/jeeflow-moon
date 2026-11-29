@@ -238,6 +238,50 @@ pub fn HandlerRegistry::new() -> HandlerRegistry {
     order: 110,
     group: "built-in",
   })
+  // issues/260：六枚内置候选处理类，注册名逐字等于 Java FQCN。
+  let ch = "CandidateHandler"
+  handlers.push({
+    handler_type: ch,
+    class_name: "com.mldong.jeeflow.interceptor.impl.GlobalCandidateHandler",
+    display_name: "指定用户和角色候选人",
+    order: -9999,
+    group: "built-in",
+  })
+  handlers.push({
+    handler_type: ch,
+    class_name: "com.mldong.jeeflow.interceptor.impl.PostCandidateHandler",
+    display_name: "指定岗位候选人",
+    order: 120,
+    group: "built-in",
+  })
+  handlers.push({
+    handler_type: ch,
+    class_name: "com.mldong.jeeflow.interceptor.impl.DeptLeaderCandidateHandler",
+    display_name: "指定部门负责人候选人",
+    order: 130,
+    group: "built-in",
+  })
+  handlers.push({
+    handler_type: ch,
+    class_name: "com.mldong.jeeflow.interceptor.impl.DeptMainLeaderCandidateHandler",
+    display_name: "指定部门分管领导候选人",
+    order: 140,
+    group: "built-in",
+  })
+  handlers.push({
+    handler_type: ch,
+    class_name: "com.mldong.jeeflow.interceptor.impl.SameAsAssigneeCandidateHandler",
+    display_name: "与下一节点办理人一致候选人",
+    order: 150,
+    group: "built-in",
+  })
+  handlers.push({
+    handler_type: ch,
+    class_name: "com.mldong.jeeflow.interceptor.impl.FormFieldCandidateHandler",
+    display_name: "表单字段候选人",
+    order: 160,
+    group: "built-in",
+  })
   // Default ActionPermissionProvider
   handlers.push({
     handler_type: "ActionPermissionProvider",

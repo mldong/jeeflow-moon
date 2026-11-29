@@ -722,31 +722,40 @@ pub async fn[R : @spi.ProcessRepository, E] Facade::candidate_page(self : Facade
     Some(d) => d
     None => raise @error.DefineNotFound(instance.define_id)
   }
-  // 模型候选：当前节点输出边指向的任务节点静态参与人
+  // issues/260：候选页构造轻量 Execution（实例变量 ← 本次请求参数），逐目标节点
+  // 调用同一套候选处理链；不建任务、不写仓储、不触发事件。
   let model = @parser.parse_model(define_info.content)
   let node = model.get_node(task.task_name)
-  let candidates : Array[String] = []
-  match node {
-    Some(n) => {
-      for e in model.get_output_edges(n.id) {
-        match model.get_target_node(e) {
-          Some(next) =>
-            if next.node_type is @parser.Task {
-              match next.assignee() {
-                Some(a) => {
-                  for actor in split_comma(a) {
-                    candidates.push(actor)
-                  }
-                }
-                None => ()
-              }
-            }
-          None => ()
-        }
-      }
-    }
-    None => ()
+  let next_tasks : Array[@parser.NodeModel] = match node {
+    Some(n) => model.get_next_task_models(n.id)
+    None => []
   }
+  let vars = @json.FlowData::new()
+  vars.merge(instance.variables)
+  for key, value in args {
+    vars.insert(key, value)
+  }
+  let mut operator = arg_str(args, "operator").unwrap_or("")
+  if operator.trim(chars=" \t\r\n").is_empty() {
+    operator = task.create_user.unwrap_or("")
+  }
+  if operator.trim(chars=" \t\r\n").is_empty() {
+    operator = if task.actor_ids.is_empty() { "" } else { task.actor_ids[0] }
+  }
+  let execution = @exec.Execution::make(
+    instance.clone(), model, define_info, operator, vars,
+  )
+  execution.process_task = Some(task)
+  let candidates : Array[String] = []
+  let mut configured = false
+  for next in next_tasks {
+    configured = configured || @itl.has_candidate_source(next)
+    let users = @itl.resolve_candidates(self.engine.context(), next, execution)
+    for user_id in users {
+      candidates.push(user_id)
+    }
+  }
+  let candidates = @itl.normalize_user_ids(candidates)
   let rows = @json.empty_array()
   if !candidates.is_empty() {
     for actor in candidates {
@@ -826,7 +835,17 @@ pub async fn[R : @spi.ProcessRepository, E] Facade::candidate_page(self : Facade
     @json.obj_set(obj, "rows", rows)
     return obj
   }
-  // 无模型候选 → 用户搜索分页（issues/178 R12：吃调用方入参——修前 PageQuery::new(1L,10L)
+  // issues/260：已配置候选源但解析为空 ⇒ 空候选页，严禁回退全量用户。
+  if configured {
+    let empty = @json.empty_object()
+    @json.obj_set(empty, "pageNum", @json.number_of(1L))
+    @json.obj_set(empty, "pageSize", @json.number_of(10L))
+    @json.obj_set(empty, "recordCount", @json.number_of(0L))
+    @json.obj_set(empty, "totalPage", @json.number_of(0L))
+    @json.obj_set(empty, "rows", @json.empty_array())
+    return empty
+  }
+  // 未配置任何候选源 → 用户搜索分页（issues/178 R12：吃调用方入参——修前 PageQuery::new(1L,10L)
   // 写死，连 pageNum/pageSize/m_* 都不吃；java :982 queryParser.parse(args) 同位）
   match self.engine.context().user_search_provider {
     Some(usp) => {
@@ -851,13 +870,6 @@ pub async fn[R : @spi.ProcessRepository, E] Facade::candidate_page(self : Facade
     }
     None => raise @error.Business("未配置 IUserSearchProvider（用户搜索钩子）")
   }
-}
-
-///|
-/// 逗号串切元素（出口侧候选人名册用）：issues/142 B 批把判据并进 @model.normalize_actors
-/// 那一枚单点，本函数只负责"切成元素"，不再本地各写一份 trim/is_empty（两把尺子迟早分叉）。
-fn split_comma(s : String) -> Array[String] {
-  @model.normalize_comma_actors(s)
 }
 
 ///|

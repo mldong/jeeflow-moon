@@ -39,6 +39,54 @@ pub fn ProcessModel::get_node(self : ProcessModel, id : String) -> NodeModel? {
 }
 
 ///|
+/// 下一个任务节点集合（issues/260）：先收当前节点的直连任务；没有直连任务时穿透
+/// fork/join/decision 等网关继续找。visited 防环，结果按定义边序稳定去重。
+pub fn ProcessModel::get_next_task_models(self : ProcessModel, node_name : String) -> Array[NodeModel] {
+  let out : Array[NodeModel] = []
+  let visited : Map[String, Unit] = Map([])
+  self.collect_next_task_models(node_name, out, visited)
+  out
+}
+
+///|
+fn ProcessModel::collect_next_task_models(
+  self : ProcessModel,
+  node_name : String,
+  out : Array[NodeModel],
+  visited : Map[String, Unit]
+) -> Unit {
+  if visited.get(node_name) is Some(_) {
+    return
+  }
+  visited[node_name] = ()
+  let node = match self.get_node(node_name) {
+    Some(n) => n
+    None => return
+  }
+  let direct : Array[NodeModel] = []
+  for edge in self.get_output_edges(node.id) {
+    match self.get_target_node(edge) {
+      Some(next) => if next.node_type is Task { direct.push(next) }
+      None => ()
+    }
+  }
+  if !direct.is_empty() {
+    for next in direct {
+      if !out.contains(next) {
+        out.push(next)
+      }
+    }
+    return
+  }
+  for edge in self.get_output_edges(node.id) {
+    match self.get_target_node(edge) {
+      Some(next) => self.collect_next_task_models(next.id, out, visited)
+      None => ()
+    }
+  }
+}
+
+///|
 pub fn ProcessModel::get_nodes_by_type(self : ProcessModel, t : NodeType) -> Array[NodeModel] {
   let out : Array[NodeModel] = []
   for n in self.nodes {
@@ -698,6 +746,39 @@ pub fn NodeModel::candidate_users(self : NodeModel) -> String? {
 ///|
 pub fn NodeModel::candidate_groups(self : NodeModel) -> String? {
   self.prop_str_dual("candidateGroups")
+}
+
+///|
+/// 候选人处理类名（Java FQCN）；顶层优先、`field` 子对象兜底，与既有候选双源同形。
+pub fn NodeModel::candidate_handler(self : NodeModel) -> String? {
+  self.prop_str_dual("candidateHandler")
+}
+
+///|
+/// 岗位编码／部门 ID 允许逗号串或 JSON 数组，故保留 Json 原形交给候选处理类解析。
+pub fn NodeModel::candidate_prop(self : NodeModel, key : String) -> Json? {
+  match self.properties.get(key) {
+    Some(v) => Some(v)
+    None =>
+      match self.properties.get("field") {
+        Some(field_val) =>
+          match field_val {
+            Json::Object(field_obj) => field_obj.get(key)
+            _ => None
+          }
+        None => None
+      }
+  }
+}
+
+///|
+pub fn NodeModel::candidate_posts(self : NodeModel) -> Json? {
+  self.candidate_prop("candidatePosts")
+}
+
+///|
+pub fn NodeModel::candidate_dept_ids(self : NodeModel) -> Json? {
+  self.candidate_prop("candidateDeptIds")
 }
 
 ///|
