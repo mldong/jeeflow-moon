@@ -335,16 +335,25 @@ async fn[R : @spi.ProcessRepository, E] Facade::save_deployed_define(self : Faca
 }
 
 ///|
-/// listByType：发起页数据契约（issues/28；分组契约 C14）
+/// listByType：发起页数据契约（issues/28；分组契约 C14）。
+/// issues/261：出口只出「可发起」的流程——每 name 取「state=1 的定义中 version 最大」那条
+///（先过滤状态、再比版本，与内置版 `ProcessDefineMapper.selectLastByName`
+/// `where state=1 order by version desc limit 1` 同序），禁用版不参与竞选；
+/// 没有任何启用定义的设计整条 item 不产出，`processDefineId`/`processDefineState` 不再输出 `null`；
+/// 某 type 过滤后无 item ⇒ 该组 key 不出现。参考实现＝java `JeeflowFacade.java:1773-1823`。
 pub async fn[R : @spi.ProcessRepository, E : @spi.ProcessExtRepository] Facade::design_list_by_type(self : Facade[R, E], _args : Map[String, Json]) -> Json raise @error.JeeflowError {
   let ext = self.ext()
   let query = @model.PageQuery::new(1L, 2147483646L)
   let design_page = ext.page_designs(query)
   let def_query = @model.PageQuery::new(1L, 2147483646L)
   let def_page = (self.repo).page_defines(def_query)
-  // 每 name 最新 define（version 最大）
+  // 每 name 最新的「启用」定义（version 最大）；state≠1 直接跳过 ⇒
+  // 「最新禁用＋更早启用」回落到更早的启用版，而不是吐那条禁用版把卡片藏掉
   let latest : Map[String, @model.DefineRow] = Map([])
   for row in def_page.rows() {
+    if row.state != 1 {
+      continue
+    }
     match latest.get(row.name) {
       Some(prev) => if row.version > prev.version { latest[row.name] = row }
       None => latest[row.name] = row
@@ -352,36 +361,36 @@ pub async fn[R : @spi.ProcessRepository, E : @spi.ProcessExtRepository] Facade::
   }
   let groups : Map[String, Json] = Map([])
   for d in design_page.rows() {
-    let dtype = d.design_type
-    let items = match groups.get(dtype) {
-      Some(arr) => arr
-      None => {
-        let arr = @json.empty_array()
-        groups[dtype] = arr
-        arr
-      }
-    }
-    let item = @json.empty_object()
-    @json.obj_set(item, "processDesignId", i64_json(d.id))
-    @json.obj_set(item, "name", @json.string_of(d.name))
-    @json.obj_set(item, "displayName", @json.string_of(d.display_name))
-    @json.obj_set(item, "icon", opt_json(d.icon))
-    @json.obj_set(item, "remark", opt_json(d.remark))
+    // issues/261：无可发起定义 ⇒ 这条不产出（旧形状在这里落 null，前端 `!== 0` 挡不住 null，
+    // 露出"卡片看得见、点进去 startAndExecute 必失败"的坏项）
     match latest.get(d.name) {
+      None => ()
       Some(l) => {
+        let dtype = d.design_type
+        // 组 key 只在真要产出 item 时建立 ⇒ 过滤空的 type 不出现在出口
+        let items = match groups.get(dtype) {
+          Some(arr) => arr
+          None => {
+            let arr = @json.empty_array()
+            groups[dtype] = arr
+            arr
+          }
+        }
+        let item = @json.empty_object()
+        @json.obj_set(item, "processDesignId", i64_json(d.id))
+        @json.obj_set(item, "name", @json.string_of(d.name))
+        @json.obj_set(item, "displayName", @json.string_of(d.display_name))
+        @json.obj_set(item, "icon", opt_json(d.icon))
+        @json.obj_set(item, "remark", opt_json(d.remark))
         @json.obj_set(item, "processDefineId", i64_json(l.id))
         @json.obj_set(item, "processDefineState", num_json(l.state))
-      }
-      None => {
-        @json.obj_set(item, "processDefineId", @json.null_json())
-        @json.obj_set(item, "processDefineState", @json.null_json())
+        let his = ext.list_design_his(d.id)
+        if !his.is_empty() {
+          @json.obj_set(item, "jsonObject", opt_json_wrap(parse_graph(his[0].content)))
+        }
+        @json.arr_push(items, item)
       }
     }
-    let his = ext.list_design_his(d.id)
-    if !his.is_empty() {
-      @json.obj_set(item, "jsonObject", opt_json_wrap(parse_graph(his[0].content)))
-    }
-    @json.arr_push(items, item)
   }
   obj_json(groups)
 }

@@ -396,9 +396,9 @@
           "action": "processDesign/listByType",
           "method": "designListByType",
           "permission": null,
-          "note": "登录即可访问（issues/28）；分组契约 C14：组序=type 数值升序、组内 id DESC（M3 契约测试定案）",
+          "note": "登录即可访问（issues/28）；分组契约 C14：组序=type 数值升序、组内 id DESC（M3 契约测试定案）；issues/261 起只出可发起项（过滤在引擎出口，壳层不再各写一遍）",
           "req": "PageQuery（忽略分页取全量）",
-          "resp": "按 type 分组：{type:[{processDesignId,name,displayName,icon,remark,processDefineId,processDefineState,jsonObject(最新设计稿)}]}"
+          "resp": "按 type 分组：{type:[{processDesignId,name,displayName,icon,remark,processDefineId,processDefineState,jsonObject(最新设计稿)}]}；issues/261：每 name 取「state=1 的定义中 version 最大」那条（先过滤状态再比版本，同内置版 selectLastByName），无启用定义的设计整条不出、其 type 组 key 也不出 ⇒ processDefineId 恒非空、processDefineState 恒 1（null 与 0 都不是合法出口值）"
         }
       ]
     },
