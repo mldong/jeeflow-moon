@@ -26,7 +26,7 @@ jobs:
       # 现值高于此，往下掉到这条线以下才算掉档；改动测试面后按 CI 那行读数抬。
       MIN_TESTS: 500
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install MoonBit toolchain (latest)
         run: |
